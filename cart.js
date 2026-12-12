@@ -45,6 +45,12 @@ var highscore = 0
 var shake = 0
 const shakeSize = 1
 const swipeDistance = 8
+const restartButton = {
+	x: 184,
+	y: 120,
+	width: 52,
+	height: 8
+}
 
 /**
  * Starts a new game.
@@ -66,6 +72,15 @@ function newGame() {
 	addRandomTile(3)
 	addRandomTile(3)
 	addRandomTile(3)
+}
+
+/**
+ * Restarts the game, clearing the saved board.
+ */
+function restartGame() {
+	newGame()
+	saveGame()
+	sfx(1)
 }
 
 /**
@@ -404,8 +419,8 @@ function drawBoard() {
 	print(highscoreText, screenWidth - leftPadding / 2 - textWidth / 2, margin * 2 + 8, colors.black, false, 2)
 
 	// Restart
-	spr(1, leftPadding + boardWidth + margin - 4, screenHeight - 16, 1)
-	print("Restart", leftPadding + boardWidth + margin + 6, screenHeight - 16, colors.black)
+	spr(1, restartButton.x, restartButton.y, 1)
+	print("Restart", restartButton.x + 10, restartButton.y, colors.black)
 
 	// Credits
 	var credits = "By Rob Loach"
@@ -451,6 +466,15 @@ function getMouseState() {
 }
 
 /**
+ * Check whether the given point is on the Restart button, with some padding for touch.
+ */
+function isInRestartButton(x, y) {
+	var padding = 4
+	return x >= restartButton.x - padding && x < restartButton.x + restartButton.width + padding &&
+		y >= restartButton.y - padding && y < restartButton.y + restartButton.height + padding
+}
+
+/**
  * Process the user input.
  */
 function updateInput() {
@@ -465,7 +489,10 @@ function updateInput() {
 			var yDiff = mouseOld.y - mouseCurrent.y;
 
 			if (Math.max(Math.abs(xDiff), Math.abs(yDiff)) < swipeDistance) {
-				// Too short to be a swipe, so ignore the tap.
+				// A tap, rather than a swipe. Check if it hit the Restart button.
+				if (isInRestartButton(mouseCurrent.x, mouseCurrent.y)) {
+					restartGame()
+				}
 			} else if ( Math.abs( xDiff ) > Math.abs( yDiff ) ) {
 				if ( xDiff > 0 ) {
 					moveLeft()
@@ -504,9 +531,7 @@ function updateInput() {
 	else {
 		// Let go of reset button.
 		if (mouseOld.right) {
-			newGame()
-			saveGame()
-			sfx(1)
+			restartGame()
 			mouseOld.right = false
 		}
 	}
@@ -523,9 +548,7 @@ function updateInput() {
 
 	// Restart
 	if (btnp(controls.a) || btnp(controls.b) || btnp(controls.x) || btnp(controls.y)) {
-		newGame()
-		saveGame()
-		sfx(1)
+		restartGame()
 	}
 }
 

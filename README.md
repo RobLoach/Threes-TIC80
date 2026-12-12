@@ -12,11 +12,11 @@
 
 ### Gamepad
 
-Use up/right/down/left to move the tiles around. X to restart.
+Use up/right/down/left to move the tiles around. Press A, B, X or Y to restart.
 
 ### Mouse/Touch
 
-Swipe the screen to move.
+Swipe the screen to move. Tap *Restart*, or right-click, to restart.
 
 ## Development
 
