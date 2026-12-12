@@ -199,6 +199,33 @@ function saveGame() {
 }
 
 /**
+ * Check whether the two given cards can be merged together.
+ */
+function canMerge(a, b) {
+	return (a + b == 3) || (a == b && a >= 3)
+}
+
+/**
+ * Check whether there are no moves left.
+ */
+function isGameOver() {
+	for (var y = 0; y < 4; y++) {
+		for (var x = 0; x < 4; x++) {
+			if (tiles[y][x] == 0) {
+				return false
+			}
+			if (x < 3 && canMerge(tiles[y][x], tiles[y][x + 1])) {
+				return false
+			}
+			if (y < 3 && canMerge(tiles[y][x], tiles[y + 1][x])) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+/**
  * Swap and move the given tiles. Returns whether it moved or not.
  */
 function swap(currentX, currentY, nextX, nextY) {
@@ -214,7 +241,7 @@ function swap(currentX, currentY, nextX, nextY) {
 	}
 
 	// If there is something there and we can merge it, merge it.
-	if ((current + next == 3) || ((current == next) && (current != 1 && current != 2))) {
+	if (canMerge(current, next)) {
 		tiles[currentY][currentX] = current + next
 		tiles[nextY][nextX] = 0
 		return true
@@ -300,6 +327,10 @@ function moveRight() {
 }
 
 function failMove() {
+	// There's nothing to shake about once the game is over.
+	if (isGameOver()) {
+		return
+	}
 	sfx(1)
 	shake = 10
 }
@@ -426,6 +457,30 @@ function drawBoard() {
 	var credits = "By Rob Loach"
 	textWidth = getTextWidth(credits, 1, true)
 	print(credits, screenWidth - textWidth / 2 - leftPadding / 2, screenHeight - margin * 2, colors.black, false, 1, true)
+
+	if (isGameOver()) {
+		drawGameOver()
+	}
+}
+
+/**
+ * Renders the Game Over message over the board.
+ */
+function drawGameOver() {
+	var boxWidth = 104
+	var boxHeight = 40
+	var boxX = screenWidth / 2 - boxWidth / 2
+	var boxY = screenHeight / 2 - boxHeight / 2
+	rect(boxX, boxY, boxWidth, boxHeight, colors.white)
+	rectb(boxX, boxY, boxWidth, boxHeight, colors.black)
+
+	var title = "Game Over"
+	var textWidth = getTextWidth(title, 2)
+	print(title, screenWidth / 2 - textWidth / 2, boxY + 6, colors.black, false, 2)
+
+	var subtitle = "Restart to play again"
+	textWidth = getTextWidth(subtitle, 1, true)
+	print(subtitle, screenWidth / 2 - textWidth / 2, boxY + boxHeight - 12, colors.black, false, 1, true)
 }
 
 /**
@@ -489,8 +544,8 @@ function updateInput() {
 			var yDiff = mouseOld.y - mouseCurrent.y;
 
 			if (Math.max(Math.abs(xDiff), Math.abs(yDiff)) < swipeDistance) {
-				// A tap, rather than a swipe. Check if it hit the Restart button.
-				if (isInRestartButton(mouseCurrent.x, mouseCurrent.y)) {
+				// A tap, rather than a swipe. Restart if it hit the Restart button, or the game is over.
+				if (isGameOver() || isInRestartButton(mouseCurrent.x, mouseCurrent.y)) {
 					restartGame()
 				}
 			} else if ( Math.abs( xDiff ) > Math.abs( yDiff ) ) {
