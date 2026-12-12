@@ -44,6 +44,7 @@ var next = 0
 var highscore = 0
 var shake = 0
 const shakeSize = 1
+const swipeDistance = 8
 
 /**
  * Starts a new game.
@@ -463,7 +464,9 @@ function updateInput() {
 			var xDiff = mouseOld.x - mouseCurrent.x;
 			var yDiff = mouseOld.y - mouseCurrent.y;
 
-			if ( Math.abs( xDiff ) > Math.abs( yDiff ) ) {
+			if (Math.max(Math.abs(xDiff), Math.abs(yDiff)) < swipeDistance) {
+				// Too short to be a swipe, so ignore the tap.
+			} else if ( Math.abs( xDiff ) > Math.abs( yDiff ) ) {
 				if ( xDiff > 0 ) {
 					moveLeft()
 				} else {
