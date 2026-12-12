@@ -419,10 +419,13 @@ function getScore() {
 	var score = 0
 	for (var y = 0; y < 4; y++) {
 		for(var x = 0; x < 4; x++) {
-			score += Math.pow(3, Math.log2(tiles[y][x] / 3) + 1)
+			// Only cards of 3 and up are worth points.
+			if (tiles[y][x] >= 3) {
+				score += Math.pow(3, Math.log2(tiles[y][x] / 3) + 1)
+			}
 		}
 	}
-	return Math.floor(score)
+	return score
 }
 
 /**
