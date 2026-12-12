@@ -23,6 +23,7 @@ const wall = {
 	right: 2,
 	bottom: 3
 }
+const oppositeWall = [wall.bottom, wall.right, wall.left, wall.top]
 const controls = {
 	up: 0,
 	down: 1,
@@ -242,18 +243,18 @@ function isGameOver() {
 function swap(currentX, currentY, nextX, nextY) {
 	// Find the values of the tiles.
 	var current = tiles[currentY][currentX]
-	var next = tiles[nextY][nextX]
+	var incoming = tiles[nextY][nextX]
 
 	// If there is nothing there, just move the tile.
 	if (current == 0) {
-		tiles[currentY][currentX] = next
+		tiles[currentY][currentX] = incoming
 		tiles[nextY][nextX] = 0
-		return next != 0
+		return incoming != 0
 	}
 
 	// If there is something there and we can merge it, merge it.
-	if (canMerge(current, next)) {
-		tiles[currentY][currentX] = current + next
+	if (canMerge(current, incoming)) {
+		tiles[currentY][currentX] = current + incoming
 		tiles[nextY][nextX] = 0
 		return true
 	}
@@ -262,76 +263,37 @@ function swap(currentX, currentY, nextX, nextY) {
 }
 
 /**
- * Push tiles up.
+ * Get the board position of the given step along the given line, counting from the wall the tiles are pushed towards.
  */
-function moveUp() {
-	var moved = []
-	for (var y = 0; y < 3; y++) {
-		for (var x = 0; x < 4; x++) {
-			if (swap(x, y, x, y + 1) && moved.indexOf(x) < 0) {
-				moved.push(x)
-			}
-		}
+function getCell(towards, line, step) {
+	switch (towards) {
+		case wall.top:
+			return {x: line, y: step}
+		case wall.bottom:
+			return {x: line, y: 3 - step}
+		case wall.left:
+			return {x: step, y: line}
+		case wall.right:
+			return {x: 3 - step, y: line}
 	}
-	if (moved.length > 0) {
-		return addRandomTileAt(wall.bottom, moved)
-	}
-
-	failMove()
 }
 
 /**
- * Push tiles down.
+ * Push all tiles one step towards the given wall, adding the next card on the opposite wall.
  */
-function moveDown() {
+function move(towards) {
 	var moved = []
-	for (var y = 3; y > 0; y--) {
-		for (var x = 0; x < 4; x++) {
-			if (swap(x, y, x, y - 1) && moved.indexOf(x) < 0) {
-				moved.push(x)
+	for (var line = 0; line < 4; line++) {
+		for (var step = 0; step < 3; step++) {
+			var current = getCell(towards, line, step)
+			var incoming = getCell(towards, line, step + 1)
+			if (swap(current.x, current.y, incoming.x, incoming.y) && moved.indexOf(line) < 0) {
+				moved.push(line)
 			}
 		}
 	}
 	if (moved.length > 0) {
-		return addRandomTileAt(wall.top, moved)
-	}
-
-	failMove()
-}
-
-/**
- * Push tiles left.
- */
-function moveLeft() {
-	var moved = []
-	for (var y = 0; y < 4; y++) {
-		for (var x = 0; x < 3; x++) {
-			if (swap(x, y, x + 1, y) && moved.indexOf(y) < 0) {
-				moved.push(y)
-			}
-		}
-	}
-	if (moved.length > 0) {
-		return addRandomTileAt(wall.right, moved)
-	}
-
-	failMove()
-}
-
-/**
- * Push tiles to the right.
- */
-function moveRight() {
-	var moved = []
-	for (var y = 0; y < 4; y++) {
-		for(var x = 3; x > 0; x--) {
-			if (swap(x, y, x - 1, y) && moved.indexOf(y) < 0) {
-				moved.push(y)
-			}
-		}
-	}
-	if (moved.length > 0) {
-		return addRandomTileAt(wall.left, moved)
+		return addRandomTileAt(oppositeWall[towards], moved)
 	}
 
 	failMove()
@@ -344,6 +306,21 @@ function failMove() {
 	}
 	sfx(1)
 	shake = 10
+}
+
+/**
+ * Get the card and border colors for the given card value.
+ */
+function getCardColors(val) {
+	switch (val) {
+		case 0:
+			return {card: colors.zero, border: colors.zero}
+		case 1:
+			return {card: colors.one, border: colors.oneborder}
+		case 2:
+			return {card: colors.two, border: colors.twoborder}
+	}
+	return {card: colors.white, border: colors.threeborder}
 }
 
 /**
@@ -376,44 +353,28 @@ function drawBoard() {
 	for (var y = 0; y < 4; y++) {
 		for (var x = 0; x < 4; x++) {
 			var val = tiles[y][x]
-			var color = colors.white
-			var bordercolor = colors.threeborder
-			switch (val) {
-				case 0:
-					color = colors.zero
-					bordercolor = colors.zero
-					break
-				case 1:
-					color = colors.one
-					bordercolor = colors.oneborder
-					break
-				case 2:
-					color = colors.two
-					bordercolor = colors.twoborder
-					break
-			}
-			rect(leftPadding + x * width + x * margin, topPadding + y * height + y * margin, width, height, color)
+			var cardColors = getCardColors(val)
+			rect(leftPadding + x * width + x * margin, topPadding + y * height + y * margin, width, height, cardColors.card)
 			if (val > 0) {
 				var num = val.toString()
-				var numWidth = print(num, -10, -10)
+				var numWidth = getTextWidth(num)
 				var numLeft = leftPadding + x * width + x * margin + width / 2 - numWidth / 2
 				var numTop = topPadding + y * height + y * margin + height / 2 - 3
 				var textColor = colors.black
 				if (val == 1 || val == 2) {
 					textColor = colors.white
 				}
-				print(val.toString(), numLeft, numTop, textColor, false, 1)
+				print(num, numLeft, numTop, textColor, false, 1)
 
 				// Border
 				var lineX = leftPadding + x * width + x * margin
 				var lineY = topPadding + y * height + y * margin + height - 1
-				line(lineX, lineY, lineX + width - 1, lineY, bordercolor)
+				line(lineX, lineY, lineX + width - 1, lineY, cardColors.border)
 			}
 		}
 	}
 
 	// Score
-	var textHeight = 5
 	var textWidth = getTextWidth("Score")
 	var score = getScore()
 	var leftColumnWidth = leftPadding - margin
@@ -427,27 +388,12 @@ function drawBoard() {
 	print("Next", leftColumnWidth / 2 - textWidth / 2, margin * 12, colors.black)
 	var outWidth = width / 2 + margin * 2
 	rect(leftColumnWidth / 2 - outWidth / 2, margin * 12 + 8, outWidth, height / 2 + margin * 2, colors.background)
-	var cardcolor = colors.white
-	var cardbordercolor = colors.threeborder
-	switch (next) {
-		case 0:
-			cardcolor = colors.zero
-			cardbordercolor = colors.zero
-			break
-		case 1:
-			cardcolor = colors.one
-			cardbordercolor = colors.oneborder
-			break
-		case 2:
-			cardcolor = colors.two
-			cardbordercolor = colors.twoborder
-			break
-	}
+	var nextColors = getCardColors(next)
 	var inWidth = width / 2 + margin * 2 - 4
-	rect(leftColumnWidth / 2 - inWidth / 2, margin * 12 + 8 + 2, inWidth, height / 2 + margin * 2 - 4, cardcolor)
+	rect(leftColumnWidth / 2 - inWidth / 2, margin * 12 + 8 + 2, inWidth, height / 2 + margin * 2 - 4, nextColors.card)
 	var nextlineX = leftColumnWidth / 2 - inWidth / 2
 	var nextlineY = margin * 12 + 8 + 2 + height / 2 + margin * 2 - 5
-	line(nextlineX, nextlineY, nextlineX + inWidth - 1, nextlineY, cardbordercolor)
+	line(nextlineX, nextlineY, nextlineX + inWidth - 1, nextlineY, nextColors.border)
 	if (next > 3) {
 		textWidth = getTextWidth("+")
 		print("+", leftColumnWidth / 2 - textWidth / 2, nextlineY - 10, colors.black)
@@ -561,15 +507,15 @@ function updateInput() {
 				}
 			} else if ( Math.abs( xDiff ) > Math.abs( yDiff ) ) {
 				if ( xDiff > 0 ) {
-					moveLeft()
+					move(wall.left)
 				} else {
-					moveRight()
+					move(wall.right)
 				}
 			} else {
 				if ( yDiff > 0 ) {
-					moveUp()
+					move(wall.top)
 				} else {
-					moveDown()
+					move(wall.bottom)
 				}
 			}
 
@@ -604,13 +550,13 @@ function updateInput() {
 
 	// Gamepad
 	if (btnp(controls.up))
-		moveUp()
+		move(wall.top)
 	if (btnp(controls.down))
-		moveDown()
+		move(wall.bottom)
 	if (btnp(controls.left))
-		moveLeft()
+		move(wall.left)
 	if (btnp(controls.right))
-		moveRight()
+		move(wall.right)
 
 	// Restart
 	if (btnp(controls.a) || btnp(controls.b) || btnp(controls.x) || btnp(controls.y)) {
