@@ -108,47 +108,24 @@ function addRandomTile(val) {
 }
 
 /**
- * Add a random tile along the given wall.
+ * Add the next card along the given wall, in one of the given lines that moved.
  */
-function addRandomTileAt(whichside) {
-	availableTiles = []
+function addRandomTileAt(whichside, movedLines) {
+	var line = movedLines[Math.floor(Math.random() * movedLines.length)]
 	switch (whichside) {
 		case wall.top:
-			for (var x = 0; x < 4; x++) {
-				if (tiles[0][x] == 0) {
-					availableTiles.push({xPos: x, yPos: 0})
-				}
-			}
-		break
+			tiles[0][line] = next
+			break
 		case wall.bottom:
-			for (var x = 0; x < 4; x++) {
-				if (tiles[3][x] == 0) {
-					availableTiles.push({xPos: x, yPos: 3})
-				}
-			}
+			tiles[3][line] = next
 			break
 		case wall.left:
-			for (var y = 0; y < 4; y++) {
-				if (tiles[y][0] == 0) {
-					availableTiles.push({xPos: 0, yPos: y})
-				}
-			}
+			tiles[line][0] = next
 			break
 		case wall.right:
-			for (var y = 0; y < 4; y++) {
-				if (tiles[y][3] == 0) {
-					availableTiles.push({xPos: 3, yPos: y})
-				}
-			}
+			tiles[line][3] = next
 			break
 	}
-
-	if (availableTiles.length == 0) {
-		return false
-	}
-
-	var tile = availableTiles[Math.floor(Math.random() * availableTiles.length)]
-	tiles[tile.yPos][tile.xPos] = next
 	next = getRandomInt(1, 4)
 
 	// Save all information to pmem()
@@ -202,7 +179,7 @@ function saveGame() {
  * Check whether the two given cards can be merged together.
  */
 function canMerge(a, b) {
-	return (a + b == 3) || (a == b && a >= 3)
+	return (a == 1 && b == 2) || (a == 2 && b == 1) || (a == b && a >= 3)
 }
 
 /**
@@ -237,7 +214,7 @@ function swap(currentX, currentY, nextX, nextY) {
 	if (current == 0) {
 		tiles[currentY][currentX] = next
 		tiles[nextY][nextX] = 0
-		return true
+		return next != 0
 	}
 
 	// If there is something there and we can merge it, merge it.
@@ -254,16 +231,16 @@ function swap(currentX, currentY, nextX, nextY) {
  * Push tiles up.
  */
 function moveUp() {
-	var moved = false
+	var moved = []
 	for (var y = 0; y < 3; y++) {
 		for (var x = 0; x < 4; x++) {
-			if (swap(x, y, x, y + 1)) {
-				moved = true
+			if (swap(x, y, x, y + 1) && moved.indexOf(x) < 0) {
+				moved.push(x)
 			}
 		}
 	}
-	if (moved) {
-		return addRandomTileAt(wall.bottom)
+	if (moved.length > 0) {
+		return addRandomTileAt(wall.bottom, moved)
 	}
 
 	failMove()
@@ -273,16 +250,16 @@ function moveUp() {
  * Push tiles down.
  */
 function moveDown() {
-	var moved = false
+	var moved = []
 	for (var y = 3; y > 0; y--) {
 		for (var x = 0; x < 4; x++) {
-			if (swap(x, y, x, y - 1)) {
-				moved = true
+			if (swap(x, y, x, y - 1) && moved.indexOf(x) < 0) {
+				moved.push(x)
 			}
 		}
 	}
-	if (moved) {
-		return addRandomTileAt(wall.top)
+	if (moved.length > 0) {
+		return addRandomTileAt(wall.top, moved)
 	}
 
 	failMove()
@@ -292,16 +269,16 @@ function moveDown() {
  * Push tiles left.
  */
 function moveLeft() {
-	var moved = false
+	var moved = []
 	for (var y = 0; y < 4; y++) {
 		for (var x = 0; x < 3; x++) {
-			if (swap(x, y, x + 1, y)) {
-				moved = true
+			if (swap(x, y, x + 1, y) && moved.indexOf(y) < 0) {
+				moved.push(y)
 			}
 		}
 	}
-	if (moved) {
-		return addRandomTileAt(wall.right)
+	if (moved.length > 0) {
+		return addRandomTileAt(wall.right, moved)
 	}
 
 	failMove()
@@ -311,16 +288,16 @@ function moveLeft() {
  * Push tiles to the right.
  */
 function moveRight() {
-	var moved = false
+	var moved = []
 	for (var y = 0; y < 4; y++) {
 		for(var x = 3; x > 0; x--) {
-			if (swap(x, y, x - 1, y)) {
-				moved = true
+			if (swap(x, y, x - 1, y) && moved.indexOf(y) < 0) {
+				moved.push(y)
 			}
 		}
 	}
-	if (moved) {
-		return addRandomTileAt(wall.left)
+	if (moved.length > 0) {
+		return addRandomTileAt(wall.left, moved)
 	}
 
 	failMove()
