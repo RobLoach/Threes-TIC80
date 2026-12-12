@@ -57,6 +57,9 @@ const boardWidth = card.width * 4 + 5 * card.margin
 const boardLeft = screenWidth / 2 - boardWidth / 2
 const animationFrames = 8
 var animation = null
+var queuedMove = null
+const popFrames = 6
+var pop = null
 const restartButton = {
 	x: 184,
 	y: 120,
@@ -69,6 +72,8 @@ const restartButton = {
  */
 function newGame() {
 	animation = null
+	queuedMove = null
+	pop = null
 
 	// Clear the board state.
 	tiles = [[0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]]
@@ -203,10 +208,14 @@ function loadGame() {
 		highscore = highval
 	}
 
-	// Next value
+	// Next value, and the cards left in the deck
 	var nextval = pmem(254)
 	if (nextval > 0) {
 		next = nextval - 1
+		deck = []
+		for (var i = 0; i < pmem(253); i++) {
+			deck.push(pmem(16 + i))
+		}
 	}
 }
 
@@ -221,6 +230,10 @@ function saveGame() {
 	}
 	pmem(255, highscore)
 	pmem(254, next + 1)
+	pmem(253, deck.length)
+	for (var i = 0; i < deck.length; i++) {
+		pmem(16 + i, deck[i])
+	}
 }
 
 /**
@@ -295,16 +308,27 @@ function getCell(towards, line, step) {
  * Push all tiles one step towards the given wall, adding the next card on the opposite wall.
  */
 function move(towards) {
+	// Wait for the current slide to finish, so it doesn't snap into place.
+	if (animation) {
+		queuedMove = towards
+		return
+	}
+
 	var before = tiles.map(function(row) { return row.slice() })
 	var slides = []
+	var merges = []
 	var moved = []
 	for (var line = 0; line < 4; line++) {
 		for (var step = 0; step < 3; step++) {
 			var current = getCell(towards, line, step)
 			var incoming = getCell(towards, line, step + 1)
 			var val = tiles[incoming.y][incoming.x]
+			var target = tiles[current.y][current.x]
 			if (swap(current.x, current.y, incoming.x, incoming.y)) {
 				slides.push({val: val, from: incoming, to: current})
+				if (target > 0) {
+					merges.push(current)
+				}
 				if (moved.indexOf(line) < 0) {
 					moved.push(line)
 				}
@@ -316,7 +340,8 @@ function move(towards) {
 		var spawnLine = addRandomTileAt(oppositeWall[towards], moved)
 		var spawn = getCell(towards, spawnLine, 3)
 		slides.push({val: tiles[spawn.y][spawn.x], from: getCell(towards, spawnLine, 4), to: spawn})
-		animation = {frame: 0, before: before, slides: slides}
+		animation = {frame: 0, before: before, slides: slides, merges: merges}
+		pop = null
 		return
 	}
 
@@ -361,13 +386,14 @@ function getTextWidth(text, scale, smallfont) {
 }
 
 /**
- * Renders a card at the given board position. Fractional positions are used while sliding.
+ * Renders a card at the given board position. Fractional positions are used while sliding, and grow enlarges it.
  */
-function drawCardAt(x, y, val) {
+function drawCardAt(x, y, val, grow) {
+	grow = grow || 0
 	var left = Math.round(boardLeft + x * (card.width + card.margin))
 	var top = Math.round(card.top + y * (card.height + card.margin))
 	var cardColors = getCardColors(val)
-	rect(left, top, card.width, card.height, cardColors.card)
+	rect(left - grow, top - grow, card.width + grow * 2, card.height + grow * 2, cardColors.card)
 	if (val > 0) {
 		var num = val.toString()
 		var numWidth = getTextWidth(num)
@@ -378,7 +404,7 @@ function drawCardAt(x, y, val) {
 		print(num, left + card.width / 2 - numWidth / 2, top + card.height / 2 - 3, textColor, false, 1)
 
 		// Border
-		line(left, top + card.height - 1, left + card.width - 1, top + card.height - 1, cardColors.border)
+		line(left - grow, top + card.height - 1 + grow, left + card.width - 1 + grow, top + card.height - 1 + grow, cardColors.border)
 	}
 }
 
@@ -394,6 +420,14 @@ function drawCards() {
 			for (var x = 0; x < 4; x++) {
 				drawCardAt(x, y, tiles[y][x])
 			}
+		}
+
+		// Pop the cards that just merged, shrinking back to size.
+		if (pop) {
+			var grow = Math.round(2 * (1 - pop.frame / popFrames))
+			pop.cells.forEach(function(cell) {
+				drawCardAt(cell.x, cell.y, tiles[cell.y][cell.x], grow)
+			})
 		}
 		clip()
 		return
@@ -479,7 +513,8 @@ function drawBoard() {
 	textWidth = getTextWidth(credits, 1, true)
 	print(credits, screenWidth - textWidth / 2 - leftPadding / 2, screenHeight - margin * 2, colors.black, false, 1, true)
 
-	if (isGameOver()) {
+	// Wait for the last card to slide in before calling it.
+	if (!animation && isGameOver()) {
 		drawGameOver()
 	}
 }
@@ -527,6 +562,7 @@ function updateScore() {
 	var score = getScore()
 	if (score > highscore) {
 		highscore = score
+		pmem(255, highscore)
 	}
 }
 
@@ -566,7 +602,7 @@ function updateInput() {
 
 			if (Math.max(Math.abs(xDiff), Math.abs(yDiff)) < swipeDistance) {
 				// A tap, rather than a swipe. Restart if it hit the Restart button, or the game is over.
-				if (isGameOver() || isInRestartButton(mouseCurrent.x, mouseCurrent.y)) {
+				if ((!animation && isGameOver()) || isInRestartButton(mouseCurrent.x, mouseCurrent.y)) {
 					restartGame()
 				}
 			} else if ( Math.abs( xDiff ) > Math.abs( yDiff ) ) {
@@ -647,11 +683,27 @@ function TIC() {
 	// Render the game state.
 	drawBoard()
 
-	// Step the card slide animation.
+	// Step the merge pop.
+	if (pop) {
+		pop.frame += 1
+		if (pop.frame >= popFrames) {
+			pop = null
+		}
+	}
+
+	// Step the card slide animation, then pop any merges and play a move made while sliding.
 	if (animation) {
 		animation.frame += 1
 		if (animation.frame >= animationFrames) {
+			if (animation.merges.length > 0) {
+				pop = {frame: 0, cells: animation.merges}
+			}
 			animation = null
+			if (queuedMove !== null) {
+				var towards = queuedMove
+				queuedMove = null
+				move(towards)
+			}
 		}
 	}
 
