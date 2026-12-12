@@ -41,6 +41,7 @@ const mouseOld = {
 }
 var tiles = []
 var next = 0
+var deck = []
 var highscore = 0
 var shake = 0
 const shakeSize = 1
@@ -59,8 +60,9 @@ function newGame() {
 	// Clear the board state.
 	tiles = [[0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]]
 
-	// Choose a random next tile.
-	next = getRandomInt(1, 4)
+	// Shuffle a new deck, and draw the next card.
+	deck = []
+	next = drawCard()
 
 	// Fill the board with random tiles.
 	addRandomTile(1)
@@ -81,6 +83,38 @@ function restartGame() {
 	newGame()
 	saveGame()
 	sfx(1)
+}
+
+/**
+ * Draw the next card from the deck of four 1s, 2s and 3s, shuffling a new deck when it runs out.
+ *
+ * Once the board has a 48, there is a 1 in 21 chance of a bonus card between 6 and an eighth of the highest card.
+ */
+function drawCard() {
+	var highest = 0
+	for (var y = 0; y < 4; y++) {
+		for (var x = 0; x < 4; x++) {
+			highest = Math.max(highest, tiles[y][x])
+		}
+	}
+	if (highest >= 48 && getRandomInt(0, 21) == 0) {
+		var bonuses = []
+		for (var bonus = 6; bonus <= highest / 8; bonus *= 2) {
+			bonuses.push(bonus)
+		}
+		return bonuses[getRandomInt(0, bonuses.length)]
+	}
+
+	if (deck.length == 0) {
+		deck = [1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3]
+		for (var i = deck.length - 1; i > 0; i--) {
+			var j = getRandomInt(0, i + 1)
+			var card = deck[i]
+			deck[i] = deck[j]
+			deck[j] = card
+		}
+	}
+	return deck.pop()
 }
 
 /**
@@ -126,7 +160,7 @@ function addRandomTileAt(whichside, movedLines) {
 			tiles[line][3] = next
 			break
 	}
-	next = getRandomInt(1, 4)
+	next = drawCard()
 
 	// Save all information to pmem()
 	saveGame()
@@ -393,7 +427,7 @@ function drawBoard() {
 	print("Next", leftColumnWidth / 2 - textWidth / 2, margin * 12, colors.black)
 	var outWidth = width / 2 + margin * 2
 	rect(leftColumnWidth / 2 - outWidth / 2, margin * 12 + 8, outWidth, height / 2 + margin * 2, colors.background)
-	var cardcolor = colors.black
+	var cardcolor = colors.white
 	var cardbordercolor = colors.threeborder
 	switch (next) {
 		case 0:
@@ -408,16 +442,16 @@ function drawBoard() {
 			cardcolor = colors.two
 			cardbordercolor = colors.twoborder
 			break
-		case 3:
-			cardcolor = colors.white
-			cardbordercolor = colors.threeborder
-			break
 	}
 	var inWidth = width / 2 + margin * 2 - 4
 	rect(leftColumnWidth / 2 - inWidth / 2, margin * 12 + 8 + 2, inWidth, height / 2 + margin * 2 - 4, cardcolor)
 	var nextlineX = leftColumnWidth / 2 - inWidth / 2
 	var nextlineY = margin * 12 + 8 + 2 + height / 2 + margin * 2 - 5
 	line(nextlineX, nextlineY, nextlineX + inWidth - 1, nextlineY, cardbordercolor)
+	if (next > 3) {
+		textWidth = getTextWidth("+")
+		print("+", leftColumnWidth / 2 - textWidth / 2, nextlineY - 10, colors.black)
+	}
 
 	// Best
 	textWidth = getTextWidth("Best")
