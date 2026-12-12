@@ -47,6 +47,16 @@ var highscore = 0
 var shake = 0
 const shakeSize = 1
 const swipeDistance = 8
+const card = {
+	width: 27,
+	height: 30,
+	margin: 4,
+	top: 2
+}
+const boardWidth = card.width * 4 + 5 * card.margin
+const boardLeft = screenWidth / 2 - boardWidth / 2
+const animationFrames = 8
+var animation = null
 const restartButton = {
 	x: 184,
 	y: 120,
@@ -58,6 +68,8 @@ const restartButton = {
  * Starts a new game.
  */
 function newGame() {
+	animation = null
+
 	// Clear the board state.
 	tiles = [[0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]]
 
@@ -143,7 +155,7 @@ function addRandomTile(val) {
 }
 
 /**
- * Add the next card along the given wall, in one of the given lines that moved.
+ * Add the next card along the given wall, in one of the given lines that moved. Returns the line it was added to.
  */
 function addRandomTileAt(whichside, movedLines) {
 	var line = movedLines[Math.floor(Math.random() * movedLines.length)]
@@ -166,6 +178,7 @@ function addRandomTileAt(whichside, movedLines) {
 	// Save all information to pmem()
 	saveGame()
 	sfx(0)
+	return line
 }
 
 /**
@@ -282,18 +295,29 @@ function getCell(towards, line, step) {
  * Push all tiles one step towards the given wall, adding the next card on the opposite wall.
  */
 function move(towards) {
+	var before = tiles.map(function(row) { return row.slice() })
+	var slides = []
 	var moved = []
 	for (var line = 0; line < 4; line++) {
 		for (var step = 0; step < 3; step++) {
 			var current = getCell(towards, line, step)
 			var incoming = getCell(towards, line, step + 1)
-			if (swap(current.x, current.y, incoming.x, incoming.y) && moved.indexOf(line) < 0) {
-				moved.push(line)
+			var val = tiles[incoming.y][incoming.x]
+			if (swap(current.x, current.y, incoming.x, incoming.y)) {
+				slides.push({val: val, from: incoming, to: current})
+				if (moved.indexOf(line) < 0) {
+					moved.push(line)
+				}
 			}
 		}
 	}
 	if (moved.length > 0) {
-		return addRandomTileAt(oppositeWall[towards], moved)
+		// The next card slides in from beyond the opposite wall.
+		var spawnLine = addRandomTileAt(oppositeWall[towards], moved)
+		var spawn = getCell(towards, spawnLine, 3)
+		slides.push({val: tiles[spawn.y][spawn.x], from: getCell(towards, spawnLine, 4), to: spawn})
+		animation = {frame: 0, before: before, slides: slides}
+		return
 	}
 
 	failMove()
@@ -337,42 +361,82 @@ function getTextWidth(text, scale, smallfont) {
 }
 
 /**
+ * Renders a card at the given board position. Fractional positions are used while sliding.
+ */
+function drawCardAt(x, y, val) {
+	var left = Math.round(boardLeft + x * (card.width + card.margin))
+	var top = Math.round(card.top + y * (card.height + card.margin))
+	var cardColors = getCardColors(val)
+	rect(left, top, card.width, card.height, cardColors.card)
+	if (val > 0) {
+		var num = val.toString()
+		var numWidth = getTextWidth(num)
+		var textColor = colors.black
+		if (val == 1 || val == 2) {
+			textColor = colors.white
+		}
+		print(num, left + card.width / 2 - numWidth / 2, top + card.height / 2 - 3, textColor, false, 1)
+
+		// Border
+		line(left, top + card.height - 1, left + card.width - 1, top + card.height - 1, cardColors.border)
+	}
+}
+
+/**
+ * Renders the cards, sliding the ones that just moved.
+ */
+function drawCards() {
+	// Keep cards sliding in from beyond the wall within the board.
+	clip(boardLeft - card.margin, 0, boardWidth, screenHeight)
+
+	if (!animation) {
+		for (var y = 0; y < 4; y++) {
+			for (var x = 0; x < 4; x++) {
+				drawCardAt(x, y, tiles[y][x])
+			}
+		}
+		clip()
+		return
+	}
+
+	// Draw the empty slots, then the cards that stayed still, then the sliding cards over them.
+	var sliding = {}
+	animation.slides.forEach(function(slide) {
+		sliding[slide.from.x + "," + slide.from.y] = true
+	})
+	for (var y = 0; y < 4; y++) {
+		for (var x = 0; x < 4; x++) {
+			drawCardAt(x, y, 0)
+			if (!sliding[x + "," + y] && animation.before[y][x] > 0) {
+				drawCardAt(x, y, animation.before[y][x])
+			}
+		}
+	}
+
+	// Ease out, so the cards slow down as they land.
+	var progress = (animation.frame + 1) / animationFrames
+	progress = 1 - (1 - progress) * (1 - progress)
+	animation.slides.forEach(function(slide) {
+		var x = slide.from.x + (slide.to.x - slide.from.x) * progress
+		var y = slide.from.y + (slide.to.y - slide.from.y) * progress
+		drawCardAt(x, y, slide.val)
+	})
+	clip()
+}
+
+/**
  * Renders the game screen.
  */
 function drawBoard() {
 	// Board Background
-	var topPadding = 2
-	var width = 27
-	var height = 30
-	var margin = 4
-	var boardWidth = width * 4 + 5 * margin
-	var leftPadding = screenWidth / 2 - boardWidth / 2
+	var width = card.width
+	var height = card.height
+	var margin = card.margin
+	var leftPadding = boardLeft
 	rect(leftPadding - margin, 0, boardWidth, screenHeight, colors.background)
 
 	// Each card
-	for (var y = 0; y < 4; y++) {
-		for (var x = 0; x < 4; x++) {
-			var val = tiles[y][x]
-			var cardColors = getCardColors(val)
-			rect(leftPadding + x * width + x * margin, topPadding + y * height + y * margin, width, height, cardColors.card)
-			if (val > 0) {
-				var num = val.toString()
-				var numWidth = getTextWidth(num)
-				var numLeft = leftPadding + x * width + x * margin + width / 2 - numWidth / 2
-				var numTop = topPadding + y * height + y * margin + height / 2 - 3
-				var textColor = colors.black
-				if (val == 1 || val == 2) {
-					textColor = colors.white
-				}
-				print(num, numLeft, numTop, textColor, false, 1)
-
-				// Border
-				var lineX = leftPadding + x * width + x * margin
-				var lineY = topPadding + y * height + y * margin + height - 1
-				line(lineX, lineY, lineX + width - 1, lineY, cardColors.border)
-			}
-		}
-	}
+	drawCards()
 
 	// Score
 	var textWidth = getTextWidth("Score")
@@ -582,6 +646,14 @@ function TIC() {
 
 	// Render the game state.
 	drawBoard()
+
+	// Step the card slide animation.
+	if (animation) {
+		animation.frame += 1
+		if (animation.frame >= animationFrames) {
+			animation = null
+		}
+	}
 
 	// Process the screen shake.
 	if (shake > 0) {
